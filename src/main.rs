@@ -1,13 +1,16 @@
+mod cil;
 mod dex;
 mod dex_pool;
 mod fmt;
 mod jvm;
+mod pe_cli;
 
 use std::{env, fs, process};
 
 enum BytecodeFormat {
     JvmClass { major: u16, minor: u16 },
     DalvikDex { version: [u8; 3] },
+    DotNetCil,
     Unknown,
 }
 
@@ -28,13 +31,19 @@ fn detect_format(data: &[u8]) -> BytecodeFormat {
             version: [data[4], data[5], data[6]],
         };
     }
+    if pe_cli::CliMetadata::parse(data).is_some() {
+        return BytecodeFormat::DotNetCil;
+    }
     BytecodeFormat::Unknown
 }
 
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() != 2 {
-        eprintln!("Usage: {} <file.dex | file.class>", args[0]);
+        eprintln!(
+            "Usage: {} <file.dex | file.class | file.exe | file.dll>",
+            args[0]
+        );
         process::exit(1);
     }
     let data = fs::read(&args[1]).unwrap_or_else(|e| {
@@ -53,6 +62,10 @@ fn main() {
         BytecodeFormat::JvmClass { major, minor } => {
             println!("; Format: JVM Class File (version {}.{})", major, minor);
             jvm::disassemble(&data);
+        }
+        BytecodeFormat::DotNetCil => {
+            println!("; Format: .NET Assembly (CIL Bytecode)");
+            cil::disassemble(&data);
         }
         BytecodeFormat::Unknown => {
             eprintln!("Unknown or unsupported binary format.");
